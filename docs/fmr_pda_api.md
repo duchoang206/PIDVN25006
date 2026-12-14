@@ -36,7 +36,7 @@
   "clientCode": "PDA01",
   "account": "op01",
   "from": "Coil_1",
-  "to": "3T_3"
+  "to": "3T_1"
 }
 ```
 
@@ -48,6 +48,12 @@
 | Coil | `Coil_1` .. `Coil_5` |
 | Coil Assy | `CO_1` .. `CO_7` |
 | Kho WH tầng 2 | `WH_1` .. `WH_4` |
+
+Số ô theo RCS (RCS đánh số lại từ 14/12/2026):
+
+- **3T:** 3 hàng xếp 1→3, 4→6, 7→9 tính từ tường. `3T_1`, `3T_4`, `3T_7` là ô trong cùng (sát tường); `3T_3`, `3T_6`, `3T_9` là ô phía ngoài.
+- **WH tầng 2:** 2 hàng 1–2 và 3–4. `WH_1`, `WH_3` là ô phía trong; `WH_2`, `WH_4` là ô sát cửa.
+- **Coil:** xếp từ `Coil_1` đến `Coil_5`. **Coil Assy:** 2 cụm `CO_1`–`CO_3` và `CO_4`–`CO_7`.
 
 Vision tự kiểm tra ô lấy có xe, ô trả còn trống, đúng thứ tự lấy/trả trong làn, sau đó tự chọn template RCS và gửi lệnh. **Không hỗ trợ tuyến 3T ↔ WH.**
 
@@ -74,14 +80,16 @@ Vision tự kiểm tra ô lấy có xe, ô trả còn trống, đúng thứ tự
 
 | Nút trên PDA | `profileId` | Điểm lấy | Điểm trả |
 | --- | --- | --- | --- |
-| 3T → Coil | `3T_COIL` | 3T 1 → 9 | Coil 1 → 5 |
-| Coil → 3T | `COIL_3T` | Coil 1 → 5 | 3T 9 → 1 |
-| Coil Assy → WH (3 xe) | `COIL_WH_3` | Coil Assy 1 → 3 | WH 2, 1, 4, 3 |
-| Coil Assy → WH (4 xe) | `COIL_WH_4` | Coil Assy 4 → 7 | WH 2, 1, 4, 3 |
-| WH → Coil Assy (3 xe) | `WH_COIL_3` | WH 1 → 4 | Coil Assy 1 → 3 |
-| WH → Coil Assy (4 xe) | `WH_COIL_4` | WH 1 → 4 | Coil Assy 4 → 7 |
+| 3T → Coil | `3T_COIL` | 3T 3 → 1, 6 → 4, 9 → 7 | Coil: ô trống số nhỏ nhất (1 → 5) |
+| Coil → 3T | `COIL_3T` | Coil 5 → 1 | 3T 7 → 9, 4 → 6, 1 → 3 |
+| Coil Assy → WH (3 xe) | `COIL_WH_3` | Coil Assy 3 → 1 | WH 3, 4, 1, 2 |
+| Coil Assy → WH (4 xe) | `COIL_WH_4` | Coil Assy 7 → 4 | WH 3, 4, 1, 2 |
+| WH → Coil Assy (3 xe) | `WH_COIL_3` | WH 2, 1, 4, 3 | Coil Assy: ô trống số nhỏ nhất (1 → 3) |
+| WH → Coil Assy (4 xe) | `WH_COIL_4` | WH 2, 1, 4, 3 | Coil Assy: ô trống số nhỏ nhất (4 → 7) |
 
 Chế độ Auto sẽ lấy hết số xe đang có tại điểm lấy, thực hiện từng lệnh một theo đúng thứ tự ở bảng trên. Sau mỗi chuyến, Vision sẽ kiểm tra lại camera: nếu công nhân đưa thêm xe vào điểm lấy (kể cả ô vừa lấy) thì xe đó cũng sẽ được chở đi. Khi điểm trả đã đầy hoặc điểm lấy đã hết xe, hệ thống chờ tối đa **10 phút**; nếu có chỗ trống / có xe mới thì tiếp tục chạy, quá 10 phút sẽ tự động chuyển về chế độ **Manual** và người dùng phải bấm **Auto** lại.
+
+Điểm lấy luôn lấy ô phía ngoài trước (xếp sau, lấy trước). Trả vào Coil / Coil Assy: chọn ô trống có số nhỏ nhất. Trả vào 3T / WH: theo thứ tự trong bảng, mỗi hàng trả từ ô trong cùng ra ngoài.
 
 ---
 
@@ -108,12 +116,28 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
 "data": {
   "accepted": true,
   "reason": "ok",
-  "taskCode": "FMRMCOILFF103TA120261207163000",
+  "taskCode": "FMRMCOIL13TA120261207163000",
   "taskTyp": "F14RT",
   "from": "Coil_1",
-  "to": "3T_3",
+  "to": "3T_1",
   "path": ["Coil_1", "55${06}"],
-  "status": "task_created:FMRMCOILFF103TA120261207163000"
+  "status": "task_created:FMRMCOIL13TA120261207163000"
+}
+```
+
+**Lệnh Manual được tiếp nhận, FMR đang ở tầng khác** (ví dụ FMR ở tầng 1, lệnh `WH_1` → `CO_1`): `taskCode` / `taskTyp` / `path` là lệnh đổi tầng; chuyến `WH_1` → `CO_1` được Vision tự gửi sau khi đổi tầng xong.
+
+```json
+"data": {
+  "accepted": true,
+  "reason": "floor_switch_first",
+  "taskCode": "FMRF1F2F20261209103000",
+  "taskTyp": "QFMR",
+  "from": "WH_1",
+  "to": "CO_1",
+  "path": ["WTP5G", "WTP6F"],
+  "floorSwitch": "1F>2F",
+  "status": "task_created:FMRF1F2F20261209103000"
 }
 ```
 
@@ -126,7 +150,7 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
   "mode": "auto",
   "profileId": "3T_COIL",
   "status": "auto_started:3T_COIL",
-  "sources": "3T_4, 3T_5, 3T_6"
+  "sources": "3T_6, 3T_5, 3T_4"
 }
 ```
 
@@ -135,10 +159,10 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
 ```json
 {
   "code": "CONFIG_ERROR",
-  "message": "dest:3T_1:fill_inner_first:3T_3",
+  "message": "dest:3T_3:fill_inner_first:3T_1",
   "data": {
     "accepted": false,
-    "reason": "dest:3T_1:fill_inner_first:3T_3",
+    "reason": "dest:3T_3:fill_inner_first:3T_1",
     "status": "manual_mode"
   }
 }
@@ -154,6 +178,8 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
 | `dest:<ô>:fill_inner_first:<ô2>` | Phải trả vào ô `<ô2>` (phía trong) trước |
 | `busy:task_running:<taskCode>` | FMR đang chạy lệnh khác |
 | `busy:auto_running:<profileId>` | Đang chạy Auto, vui lòng bấm Manual trước |
+| `busy:manual_pending:<ô lấy>><ô trả>` | FMR vừa đổi tầng, đang chờ gửi chuyến Manual trước |
+| `robot_floor_unknown:10476:...` | RCS chưa cho biết FMR đang ở tầng nào, thử lại sau / báo kỹ thuật |
 | `no_source_trolley` | Điểm lấy không có xe |
 | `no_empty_destination` | Điểm trả đã đầy |
 | `unknown_position` | Sai tên ô |
@@ -185,6 +211,8 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
     "taskTyp": "FMR2",
     "rcsStatus": "2"
   },
+  "pendingManual": null,
+  "robotFloor": "1F",
   "autoRun": {
     "profileId": "3T_COIL",
     "tasksSent": 3,
@@ -199,7 +227,7 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
   },
   "lastTask": {
     "taskCode": "...",
-    "from": "3T_1",
+    "from": "3T_3",
     "to": "Coil_1",
     "taskTyp": "FMR2",
     "rcsStatus": "9"
@@ -211,7 +239,9 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
 ```
 
 - `mode`: nút chế độ nào đang bật (`manual` / `auto`).
-- `activeTask`: lệnh đang chạy (`null` = FMR đang rảnh). Ý nghĩa `rcsStatus`: `1` = đã tạo, `2` = đang chạy, `9` = hoàn thành, `5` = bị hủy.
+- `activeTask`: lệnh đang chạy (`null` = FMR đang rảnh). Ý nghĩa `rcsStatus`: `1` = đã tạo, `2` = đang chạy, `9` = hoàn thành, `5` = bị hủy. `kind = floor_switch` là lệnh đổi tầng (`from` / `to` = `1F` / `2F`, `taskTyp` = `QFMR`).
+- `pendingManual`: chuyến Manual đang chờ sau lệnh đổi tầng (ví dụ `WH_1>CO_1`); `null` = không có.
+- `robotFloor`: tầng FMR đang đứng theo thông tin gần nhất Vision biết (`1F` / `2F`).
 - `autoRun.waitEndsAt`: chế độ Auto đang chờ; đến mốc thời gian này mà không có việc thì tự động kết thúc.
 - `lastAuto.finishReason`: lý do lần chạy Auto trước kết thúc (`wait_timeout:destination_full`, `wait_timeout:source_empty`, `stopped_task_canceled:...`).
 - `occupied` / `empty`: danh sách ô đang có xe / ô trống theo camera, dùng để PDA tô màu hiển thị các ô.
