@@ -96,6 +96,7 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
 
 - `code = "0"`: Vision đã tiếp nhận lệnh.
 - `code = "CONFIG_ERROR"`: Vision từ chối lệnh, **không** có lệnh nào được gửi sang RCS. PDA hiển thị nội dung `message` cho người dùng.
+- `message` là **câu tiếng Việt viết sẵn** cho công nhân, PDA hiện nguyên câu này. `data.reason` là mã máy (bảng dưới), dùng cho logic / ghi log; mã có đuôi thì tách theo dấu `:` rồi so phần đầu, không so nguyên chuỗi.
 
 **Lệnh Auto được tiếp nhận:**
 
@@ -115,7 +116,7 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
 ```json
 {
   "code": "CONFIG_ERROR",
-  "message": "no_empty_destination",
+  "message": "Điểm trả đã đầy, không còn ô trống",
   "data": {
     "accepted": false,
     "reason": "no_empty_destination",
@@ -128,7 +129,7 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
 
 ### Bảng mã lỗi và thông báo hiển thị cho người dùng
 
-| `message` | Thông báo hiển thị cho người dùng |
+| `data.reason` | Ý nghĩa (`message` tiếng Việt tương ứng) |
 | --- | --- |
 | `busy:task_running:<taskCode>` | FMR đang chạy lệnh khác |
 | `busy:auto_running:<profileId>` | Đang chạy Auto khác, vui lòng bấm Dừng trước |

@@ -83,7 +83,7 @@ Proxy chỉ giữ 6 trường trên và cắt mỗi trường còn tối đa 32 
 ```json
 {
   "code": "1",
-  "message": "no_source_trolley",
+  "message": "Điểm lấy không có xe",
   "reqCode": "PDA01-20261215-0001",
   "reqTime": "2026-12-15 14:00:01",
   "data": {"accepted": false, "reason": "no_source_trolley", "mode": "manual", "profileId": "3T_COIL", "status": "manual_mode"}
@@ -133,7 +133,7 @@ Lý do từ chối hay gặp ở nút này: `no_source_trolley` (3T trống), `n
 ```json
 {
   "code": "1",
-  "message": "no_empty_destination",
+  "message": "Điểm trả đã đầy, không còn ô trống",
   "reqCode": "PDA01-20261215-0002",
   "reqTime": "2026-12-15 14:05:01",
   "data": {"accepted": false, "reason": "no_empty_destination", "mode": "manual", "profileId": "3T_COIL", "status": "manual_mode"}
@@ -183,7 +183,7 @@ Lý do từ chối hay gặp: `no_source_trolley` (Coil 1–5 trống), `no_empt
 ```json
 {
   "code": "1",
-  "message": "busy:task_running:FMR23TA2COIL320261215135933",
+  "message": "FMR đang chạy chuyến 3T 2 → Coil 3, chờ chuyến xong rồi bấm lại",
   "reqCode": "PDA01-20261215-0003",
   "reqTime": "2026-12-15 14:10:01",
   "data": {"accepted": false, "reason": "busy:task_running:FMR23TA2COIL320261215135933", "mode": "manual",
@@ -234,7 +234,7 @@ Lý do từ chối hay gặp: `no_source_trolley` (Coil Assy 1–3 trống), `no
 ```json
 {
   "code": "1",
-  "message": "busy:auto_running:COIL_WH_3",
+  "message": "Đang chạy Auto Coil Assy → WH (lấy 3 xe), bấm Dừng Auto trước rồi chọn Auto khác",
   "reqCode": "PDA01-20261215-0004",
   "reqTime": "2026-12-15 14:15:01",
   "data": {"accepted": false, "reason": "busy:auto_running:COIL_WH_3", "mode": "auto", "profileId": "COIL_WH_3",
@@ -285,7 +285,7 @@ Lý do từ chối hay gặp: `no_source_trolley` (Coil Assy 4–7 trống), `no
 ```json
 {
   "code": "1",
-  "message": "camera_unknown:WH_1",
+  "message": "Camera chưa thấy rõ ô lấy WH 1, dọn vật che (người, xe đẩy) rồi bấm lại",
   "reqCode": "PDA01-20261215-0005",
   "reqTime": "2026-12-15 14:20:01",
   "data": {"accepted": false, "reason": "camera_unknown:WH_1", "mode": "manual", "profileId": "COIL_WH_4", "status": "manual_mode"}
@@ -335,7 +335,7 @@ Lý do từ chối hay gặp: `no_source_trolley` (WH trống), `no_empty_destin
 ```json
 {
   "code": "1",
-  "message": "no_empty_destination",
+  "message": "Điểm trả đã đầy, không còn ô trống",
   "reqCode": "PDA01-20261215-0006",
   "reqTime": "2026-12-15 14:25:01",
   "data": {"accepted": false, "reason": "no_empty_destination", "mode": "manual", "profileId": "WH_COIL_3", "status": "manual_mode"}
@@ -392,37 +392,54 @@ Lý do từ chối hay gặp: `no_source_trolley` (WH trống), `no_empty_destin
 | 404 | `"1"` | Sai URL hoặc sai method (`data.reason = "unsupported"`) | Lỗi phía PDA |
 | 403 | (trang HTML) | IP PDA chưa có trong `allowed_ips` | Báo kỹ thuật thêm IP |
 
-Cách đọc lý do:
+Cách đọc lỗi: **PDA hiện thẳng `message`**, Vision và proxy đã viết sẵn câu tiếng Việt cho công nhân.
 
 1. `code == "0"`: thành công. Mọi `code` khác `"0"` là lỗi, PDA không cần phân biệt thêm theo `code`.
-2. Lấy mã lý do ở `data.reason`. `message` hiện giống hệt `data.reason` (riêng 502 thì `message` có thêm chi tiết lỗi mạng).
-3. Mã có phần đuôi (vd `busy:task_running:FMR23...`): tách theo dấu `:`, lấy phần đầu (và phần thứ 2 với `busy`) để tra bảng dưới.
-4. Mã không có trong bảng: hiện nguyên mã, ví dụ "Vision từ chối lệnh (mã: ...)".
+2. `message`: câu tiếng Việt để **hiển thị** (ví dụ "FMR đang chạy chuyến Coil 2 → 3T 4, chờ chuyến xong rồi bấm lại").
+3. `data.reason`: mã máy, dùng cho **logic** của PDA (ví dụ khóa nút khi `busy:...`), ghi log, báo kỹ thuật. Mã có phần đuôi
+   (vd `busy:task_running:FMR23...`): tách theo dấu `:` rồi so phần đầu (và phần thứ 2 với `busy`), không so nguyên chuỗi.
 
 ```js
 if (j.code === '0') {
   // thành công
 } else {
-  var ma = (j.data && j.data.reason) || j.message;   // vd "busy:task_running:FMR23..."
-  hien(bangTiengViet(ma));                            // tra bảng dưới
+  hien('Lệnh không được gửi: ' + j.message);          // câu tiếng Việt có sẵn
+  var ma = (j.data && j.data.reason) || '';           // vd "busy:task_running:FMR23..." để ghi log / xử lý
 }
 ```
 
-| `data.reason` / `message` | Hiện cho người dùng |
+Ví dụ response khi FMR đang chạy nốt chuyến (đã bấm Dừng, bấm Auto khác ngay):
+
+```json
+{
+  "code": "1",
+  "message": "FMR đang chạy chuyến Coil 2 → 3T 4, chờ chuyến xong rồi bấm lại",
+  "reqCode": "PDA01-20261225-0012",
+  "reqTime": "2026-12-25 15:10:02",
+  "data": {"accepted": false, "reason": "busy:task_running:F14RTCOIL23TA420261225150455", "mode": "manual",
+           "profileId": "3T_COIL", "status": "waiting_task:F14RTCOIL23TA420261225150455:2"}
+}
+```
+
+| `data.reason` | `message` (tiếng Việt, PDA hiện nguyên) |
 | --- | --- |
 | `no_source_trolley` | Điểm lấy không có xe |
-| `no_empty_destination` | Điểm trả đã đầy |
-| `busy:task_running:<taskCode>` | FMR đang chạy chuyến khác, chờ xong rồi bấm lại |
-| `busy:auto_running:<profileId>` | Đang chạy Auto khác, bấm Dừng trước |
+| `no_empty_destination` | Điểm trả đã đầy, không còn ô trống |
+| `busy:task_running:<taskCode>` | FMR đang chạy chuyến `<ô lấy>` → `<ô trả>`, chờ chuyến xong rồi bấm lại (đổi tầng: "FMR đang đổi tầng 1F → 2F, chờ xong rồi bấm lại") |
+| `busy:auto_running:<profileId>` | Đang chạy Auto `<tên luồng>`, bấm Dừng Auto trước rồi chọn Auto khác |
 | `vision_not_ready` | Camera chưa sẵn sàng, thử lại sau vài giây |
-| `camera_unknown:<ô>,<ô>` | Camera chưa thấy rõ các ô này (bị che), dọn ra rồi bấm lại |
+| `camera_unknown:<ô>,<ô>` | Camera chưa thấy rõ ô lấy `<ô>`, dọn vật che (người, xe đẩy) rồi bấm lại |
+| `<ô>:camera_unknown` | Camera chưa thấy rõ ô trả `<ô>`, dọn vật che (người, xe đẩy) rồi bấm lại |
 | `blocked_bind_guard:...` | Dữ liệu RCS lệch với camera, báo kỹ thuật |
-| `profileId_required` | PDA quên gửi `profileId` (lỗi phía PDA) |
-| `unknown_profile` | `profileId` sai chính tả (lỗi phía PDA) |
-| `invalid_mode` | `mode` khác `auto` / `manual` (lỗi phía PDA) |
-| `invalid_json_body` | Body không phải JSON (lỗi phía PDA) |
-| `vision_unreachable` | Không gọi được Vision, báo kỹ thuật |
-| `unsupported` | Sai URL hoặc sai method (lỗi phía PDA) |
+| `profileId_required` | Thiếu mã luồng Auto profileId (lỗi phía PDA) |
+| `unknown_profile` | Mã luồng Auto profileId không đúng (lỗi phía PDA) |
+| `invalid_mode` | mode phải là auto hoặc manual (lỗi phía PDA) |
+| `invalid_json_body` | Dữ liệu gửi lên không phải JSON hợp lệ (lỗi phía PDA) |
+| `vision_unreachable` | Không gọi được Vision (máy chủ không trả lời). Lệnh chưa chắc đã tới, xem trạng thái trước khi bấm lại (`data.detail` = lỗi mạng) |
+| `unsupported` | Sai đường dẫn hoặc sai method, dùng /api/setMode, /api/status, /api/robotStatus (lỗi phía PDA) |
+| mã khác | Vision từ chối lệnh (mã: `<mã>`) |
+
+Tên ô trong `message` là tên trên màn hình PDA: `3T 1..9`, `Coil 1..5`, `Coil Assy 1..7`, `WH 1..4`.
 
 Các lỗi `profileId_required`, `unknown_profile`, `invalid_mode`, `invalid_json_body`, `vision_unreachable`, `unsupported` do proxy trả về luôn,
 không tới Vision: body chỉ có `code`, `message`, `data` (không có `reqCode`, `reqTime`).
