@@ -9,6 +9,7 @@ Tài liệu cho bên làm PDA. Mỗi nút được ghi riêng: Method, URL, Head
 - IP của PDA phải có trong `pda_app/config.json` → `allowed_ips` (IP đơn hoặc dải, ví dụ `"192.168.11.0/24"`).
   Sửa file là có hiệu lực ngay, không cần restart. IP chưa được phép: **HTTP 403** (body là trang HTML, không phải JSON).
 - Mọi lệnh POST: header `Content-Type: application/json`, body JSON UTF-8.
+- App chạy trên trình duyệt (web) ở địa chỉ khác: proxy 8090 đã hỗ trợ CORS (trả lời `OPTIONS`, header `Access-Control-Allow-Origin: *`). Vision 8023 **không** có CORS, app web phải gọi qua proxy. App Android/iOS gốc không bị ảnh hưởng bởi CORS.
 - Cả 7 nút dùng chung 1 API `POST /api/setMode`, chỉ khác `mode` và `profileId`.
 - Trạng thái ô hàng: WebSocket `ws://192.168.10.44:8090/ws/status` (mục 9). `GET /api/status` chỉ để dự phòng.
 - Trạng thái xe FMR (rảnh / đang chạy Auto nào, lệnh nào): `GET /api/robotStatus` (mục 10).
@@ -503,7 +504,8 @@ Dự phòng khi không dùng được WebSocket: `GET http://192.168.10.44:8090/
 | `mode` | `auto` / `manual` | `auto` **chưa chắc** đang chạy, phải xem thêm `autoRun` |
 | `profileId` | Luồng của lần bấm Auto gần nhất | Khi `mode = manual` thì bỏ qua trường này |
 | `autoRun` | Auto đang chạy (`tasksSent` = số chuyến đã gửi) | `null` = không có Auto nào chạy |
-| `autoRun.waitEndsAt` | Auto đang chờ xe / chờ chỗ trống, tới giờ này mà không có việc thì tự kết thúc | Rỗng = không đang chờ |
+| `autoRun.waitEndsAt` | Auto đang chờ xe / chờ chỗ trống, tới giờ này mà không có việc thì tự kết thúc | Rỗng = không đếm ngược. Chỉ có khi xe rảnh và không đủ điều kiện chạy (mục 10) |
+| `autoRun.waitSecondsLeft` / `autoRun.waitReason` | Số giây còn lại và lý do chờ, giống `robotStatus` (mục 10) | `0` / rỗng khi không đếm ngược |
 | `activeTask` | Chuyến FMR đang chạy | `null` = FMR rảnh. `kind = floor_switch` là lệnh đổi tầng (`from`/`to` = `1F`/`2F`) |
 | `activeTask.rcsStatus` | Trạng thái lệnh trên RCS | `1` tạo, `2` đang chạy, `9` xong, `5` bị hủy |
 | `pendingManual` | Luôn `null` (PDA không còn Manual) | Bỏ qua |
@@ -538,6 +540,7 @@ Dự phòng khi không dùng được WebSocket: `GET http://192.168.10.44:8090/
 | `wait_timeout:destination_full` | Điểm trả đầy, chờ 5 phút không có chỗ trống |
 | `wait_timeout:camera_unknown` | Camera không rõ ô lấy / ô trả suốt 5 phút |
 | `sources_done` / `source_empty` / `destination_full` | Hết việc, luồng được cấu hình không chờ |
+| `stopped_by_user` | Người dùng bấm Dừng Auto |
 
 ---
 
@@ -568,8 +571,24 @@ API ngắn để PDA biết xe FMR đang **rảnh** hay **đang chạy lệnh Au
     "tasksSent": 2,
     "task": {"taskCode": "FMR23TA2COIL320261225140212", "kind": "auto", "from": "3T_2", "to": "Coil_3",
              "taskTyp": "FMR2", "rcsStatus": "2"},
-    "robotFloor": "1F"
+    "robotFloor": "1F",
+    "waitEndsAt": "",
+    "waitSecondsLeft": 0,
+    "waitReason": ""
   }
+}
+```
+
+**Response khi Auto bật nhưng điểm lấy hết xe (đang đếm ngược 5 phút):**
+
+```json
+{
+  "code": "0",
+  "message": "successful",
+  "reqCode": "",
+  "reqTime": "2026-12-25 14:30:00",
+  "data": {"state": "auto_waiting", "busy": false, "mode": "auto", "profileId": "COIL_3T", "tasksSent": 3, "task": null, "robotFloor": "1F",
+           "waitEndsAt": "2026-12-25 14:34:12", "waitSecondsLeft": 252, "waitReason": "source_empty"}
 }
 ```
 
@@ -581,7 +600,8 @@ API ngắn để PDA biết xe FMR đang **rảnh** hay **đang chạy lệnh Au
   "message": "successful",
   "reqCode": "",
   "reqTime": "2026-12-25 14:10:05",
-  "data": {"state": "idle", "busy": false, "mode": "manual", "profileId": "", "tasksSent": 0, "task": null, "robotFloor": "1F"}
+  "data": {"state": "idle", "busy": false, "mode": "manual", "profileId": "", "tasksSent": 0, "task": null, "robotFloor": "1F",
+           "waitEndsAt": "", "waitSecondsLeft": 0, "waitReason": ""}
 }
 ```
 
@@ -610,6 +630,27 @@ API ngắn để PDA biết xe FMR đang **rảnh** hay **đang chạy lệnh Au
 | `task.taskTyp` | `string` | Mẫu lệnh RCS, chỉ để ghi log |
 | `task.rcsStatus` | `string` | `created` vừa tạo (chưa hỏi RCS), `1` đã tạo, `2` đang chạy, `9` xong, `5` bị hủy |
 | `robotFloor` | `string` | Tầng xe đứng lần cuối Vision biết: `1F` / `2F`, có thể rỗng khi chưa biết |
+| `waitEndsAt` | `string` | Giờ Auto tự tắt nếu vẫn không có việc (`YYYY-MM-DD hh:mm:ss`). Rỗng = **không đếm ngược** |
+| `waitSecondsLeft` | `int` | Số giây còn lại của bộ đếm 5 phút. `0` khi không đếm ngược |
+| `waitReason` | `string` | Vì sao đang chờ: `source_empty` (điểm lấy hết xe), `destination_full` (điểm trả đầy), `camera_unknown` (camera chưa rõ ô), `bind_guard` (RCS lệch camera), `robot_floor` (chưa biết tầng xe). Rỗng khi không chờ |
+
+### Khi nào hiện đếm ngược 5 phút
+
+Chỉ hiện khi **cả 3 điều kiện** cùng đúng, Vision đã tính sẵn: `state = "auto_waiting"` và `waitSecondsLeft > 0`.
+
+1. Auto đang bật (`mode = "auto"`, có `profileId`).
+2. Xe **hoàn toàn rảnh**: không chạy lệnh nào (`busy = false`, `task = null`).
+3. **Không đủ điều kiện chạy chuyến tiếp**: điểm lấy hết xe / điểm trả đầy / camera chưa rõ (`waitReason`).
+
+Các trường hợp **không** đếm ngược (`waitEndsAt = ""`, `waitSecondsLeft = 0`):
+
+- Xe đang chạy chuyến (`auto_running`), kể cả chuyến chạy lâu.
+- Đã bấm **Dừng Auto** (`finishing` hoặc `idle`). Bấm Dừng là tắt Auto ngay, không có 5 phút nào cả.
+- Vừa xong 1 chuyến, Vision đang kiểm tra lại camera (vài giây, `auto_waiting` nhưng `waitSecondsLeft = 0`).
+
+Có xe mới ở điểm lấy / có chỗ trống ở điểm trả: Vision gửi chuyến tiếp và bộ đếm về 0. Hết 5 phút mà vẫn không có việc: Auto tự tắt
+(`mode = "manual"`, `lastAuto.finishReason = "wait_timeout:..."`). PDA **không tự đếm 5 phút** theo giờ bấm nút; chỉ hiển thị `waitSecondsLeft`
+(hoặc tính từ `waitEndsAt`).
 
 Lưu ý:
 

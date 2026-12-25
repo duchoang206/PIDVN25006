@@ -226,12 +226,15 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
       "taskTyp": "FMR2",
       "rcsStatus": "2"
     },
-    "robotFloor": "1F"
+    "robotFloor": "1F",
+    "waitEndsAt": "",
+    "waitSecondsLeft": 0,
+    "waitReason": ""
   }
 }
 ```
 
-Xe rảnh, Auto tắt: `"data": {"state": "idle", "busy": false, "mode": "manual", "profileId": "", "tasksSent": 0, "task": null, "robotFloor": "1F"}`.
+Xe rảnh, Auto tắt: `"data": {"state": "idle", "busy": false, "mode": "manual", "profileId": "", "tasksSent": 0, "task": null, "robotFloor": "1F", "waitEndsAt": "", "waitSecondsLeft": 0, "waitReason": ""}`.
 
 | `state` | `busy` | Ý nghĩa |
 | --- | --- | --- |
@@ -245,3 +248,6 @@ Xe rảnh, Auto tắt: `"data": {"state": "idle", "busy": false, "mode": "manual
   `rcsStatus`: `created` = vừa tạo (chưa hỏi RCS), `1` = đã tạo, `2` = đang chạy, `9` = hoàn thành, `5` = bị hủy.
 - `robotFloor`: tầng FMR đứng theo thông tin gần nhất Vision biết (`1F` / `2F`, có thể rỗng).
 - `code` khác `"0"` thì **không** được hiểu là xe rảnh: hiển thị "Mất kết nối".
+- **Đếm ngược 5 phút:** chỉ hiện khi `state = "auto_waiting"` và `waitSecondsLeft > 0`, tức Auto đang bật, xe hoàn toàn rảnh (không chạy lệnh nào) và không đủ điều kiện chạy chuyến tiếp. `waitReason`: `source_empty` (điểm lấy hết xe), `destination_full` (điểm trả đầy), `camera_unknown`, `bind_guard`, `robot_floor`. Xe đang chạy, vừa bấm Dừng, hoặc vừa xong 1 chuyến: `waitEndsAt = ""`, `waitSecondsLeft = 0`. PDA **không** tự đếm 5 phút theo giờ bấm nút.
+- Bấm Dừng Auto: `lastAuto.finishReason = "stopped_by_user"`.
+- App chạy trên trình duyệt (web): gọi qua proxy `http://192.168.10.44:8090/api/...` (có CORS). Vision 8023 không có CORS.
