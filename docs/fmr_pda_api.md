@@ -227,20 +227,23 @@ Mọi phản hồi đều tuân theo cấu trúc chuẩn sau:
       "rcsStatus": "2"
     },
     "robotFloor": "1F",
+    "waitTimeoutSec": 300,
+    "waitStartedAt": "",
     "waitEndsAt": "",
-    "waitSecondsLeft": 0,
-    "waitReason": ""
+    "waitReason": "",
+    "waitSecondsLeft": 0
   }
 }
 ```
 
-Xe rảnh, Auto tắt: `"data": {"state": "idle", "busy": false, "mode": "manual", "profileId": "", "tasksSent": 0, "task": null, "robotFloor": "1F", "waitEndsAt": "", "waitSecondsLeft": 0, "waitReason": ""}`.
+Xe rảnh, Auto tắt: `"data": {"state": "idle", "busy": false, "mode": "manual", "profileId": "", "tasksSent": 0, "task": null, "robotFloor": "1F", "waitTimeoutSec": 300, "waitStartedAt": "", "waitEndsAt": "", "waitReason": "", "waitSecondsLeft": 0}`.
 
 | `state` | `busy` | Ý nghĩa |
 | --- | --- | --- |
 | `idle` | `false` | Auto tắt, xe rảnh (`task = null`) |
 | `auto_running` | `true` | Auto đang bật, xe đang chạy 1 chuyến (`task` = chuyến đó) |
-| `auto_waiting` | `false` | Auto đang bật nhưng đang chờ xe ở điểm lấy / chờ chỗ trống ở điểm trả (tối đa 5 phút) |
+| `auto_checking` | `false` | Auto đang bật, xe vừa xong chuyến, Vision đang xem camera để gửi chuyến tiếp (vài giây), chưa đếm |
+| `auto_waiting` | `false` | Auto đang bật, xe rảnh, không đủ điều kiện chạy: Vision **đã bắt đầu đếm 5 phút** (`waitStartedAt`) |
 | `finishing` | `true` | Đã bấm Dừng (hoặc Auto đã kết thúc), xe đang làm nốt chuyến cuối |
 
 - `profileId`: luồng Auto đang chạy; rỗng khi không có Auto nào chạy. `tasksSent`: số chuyến lần Auto này đã gửi sang RCS.
@@ -248,6 +251,6 @@ Xe rảnh, Auto tắt: `"data": {"state": "idle", "busy": false, "mode": "manual
   `rcsStatus`: `created` = vừa tạo (chưa hỏi RCS), `1` = đã tạo, `2` = đang chạy, `9` = hoàn thành, `5` = bị hủy.
 - `robotFloor`: tầng FMR đứng theo thông tin gần nhất Vision biết (`1F` / `2F`, có thể rỗng).
 - `code` khác `"0"` thì **không** được hiểu là xe rảnh: hiển thị "Mất kết nối".
-- **Đếm ngược 5 phút:** chỉ hiện khi `state = "auto_waiting"` và `waitSecondsLeft > 0`, tức Auto đang bật, xe hoàn toàn rảnh (không chạy lệnh nào) và không đủ điều kiện chạy chuyến tiếp. `waitReason`: `source_empty` (điểm lấy hết xe), `destination_full` (điểm trả đầy), `camera_unknown`, `bind_guard`, `robot_floor`. Xe đang chạy, vừa bấm Dừng, hoặc vừa xong 1 chuyến: `waitEndsAt = ""`, `waitSecondsLeft = 0`. PDA **không** tự đếm 5 phút theo giờ bấm nút.
+- **Đếm ngược 5 phút, PDA tự bấm giờ:** bắt đầu khi `state` chuyển sang `"auto_waiting"`, đếm `waitTimeoutSec` giây (300) tính **từ `waitStartedAt`** (giờ Vision bắt đầu đếm, không phải giờ PDA nhận được). `state` rời `auto_waiting` (sang `auto_running`, `auto_checking`, `finishing`, `idle`) thì dừng và xóa đồng hồ. Hết giờ Vision tự tắt Auto, PDA không cần gửi lệnh. `waitReason`: `source_empty` (điểm lấy hết xe), `destination_full` (điểm trả đầy), `camera_unknown`, `bind_guard`, `robot_floor`. Chi tiết: `docs/fmr_pda_6_nut_auto.md` mục 10.
 - Bấm Dừng Auto: `lastAuto.finishReason = "stopped_by_user"`.
 - App chạy trên trình duyệt (web): gọi qua proxy `http://192.168.10.44:8090/api/...` (có CORS). Vision 8023 không có CORS.
