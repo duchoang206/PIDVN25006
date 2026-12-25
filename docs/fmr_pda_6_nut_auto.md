@@ -1,4 +1,4 @@
-# API PDA FMR: 6 nút Auto, nút Dừng, trạng thái qua WebSocket
+# API PDA FMR: 6 nút Auto, nút Dừng, trạng thái xe FMR, trạng thái qua WebSocket
 
 Tài liệu cho bên làm PDA. Mỗi nút được ghi riêng: Method, URL, Header, Body, Response.
 
@@ -11,6 +11,9 @@ Tài liệu cho bên làm PDA. Mỗi nút được ghi riêng: Method, URL, Head
 - Mọi lệnh POST: header `Content-Type: application/json`, body JSON UTF-8.
 - Cả 7 nút dùng chung 1 API `POST /api/setMode`, chỉ khác `mode` và `profileId`.
 - Trạng thái ô hàng: WebSocket `ws://192.168.10.44:8090/ws/status` (mục 9). `GET /api/status` chỉ để dự phòng.
+- Trạng thái xe FMR (rảnh / đang chạy Auto nào, lệnh nào): `GET /api/robotStatus` (mục 10).
+- PDA **chỉ có Auto**: không còn nút Manual (chuyến lẻ). `manualTask` đã bị gỡ, gọi vào sẽ nhận HTTP 404.
+- `code` chỉ có 2 giá trị: `"0"` thành công, `"1"` lỗi / bị từ chối (giống RCS). Lý do nằm ở `data.reason` và `message` (mục 8).
 
 | # | Nút | Method | URL | `mode` | `profileId` |
 | --- | --- | --- | --- | --- | --- |
@@ -23,6 +26,7 @@ Tài liệu cho bên làm PDA. Mỗi nút được ghi riêng: Method, URL, Head
 | 7 | Dừng Auto | POST | `http://192.168.10.44:8090/api/setMode` | `manual` | (không gửi) |
 | – | Trạng thái (chính) | WebSocket | `ws://192.168.10.44:8090/ws/status` | | |
 | – | Trạng thái (dự phòng) | GET | `http://192.168.10.44:8090/api/status` | | |
+| – | Trạng thái xe FMR | GET | `http://192.168.10.44:8090/api/robotStatus` | | |
 
 ### Các trường trong body
 
@@ -77,7 +81,7 @@ Proxy chỉ giữ 6 trường trên và cắt mỗi trường còn tối đa 32 
 
 ```json
 {
-  "code": "CONFIG_ERROR",
+  "code": "1",
   "message": "no_source_trolley",
   "reqCode": "PDA01-20261215-0001",
   "reqTime": "2026-12-15 14:00:01",
@@ -127,7 +131,7 @@ Lý do từ chối hay gặp ở nút này: `no_source_trolley` (3T trống), `n
 
 ```json
 {
-  "code": "CONFIG_ERROR",
+  "code": "1",
   "message": "no_empty_destination",
   "reqCode": "PDA01-20261215-0002",
   "reqTime": "2026-12-15 14:05:01",
@@ -177,7 +181,7 @@ Lý do từ chối hay gặp: `no_source_trolley` (Coil 1–5 trống), `no_empt
 
 ```json
 {
-  "code": "CONFIG_ERROR",
+  "code": "1",
   "message": "busy:task_running:FMR23TA2COIL320261215135933",
   "reqCode": "PDA01-20261215-0003",
   "reqTime": "2026-12-15 14:10:01",
@@ -228,7 +232,7 @@ Lý do từ chối hay gặp: `no_source_trolley` (Coil Assy 1–3 trống), `no
 
 ```json
 {
-  "code": "CONFIG_ERROR",
+  "code": "1",
   "message": "busy:auto_running:COIL_WH_3",
   "reqCode": "PDA01-20261215-0004",
   "reqTime": "2026-12-15 14:15:01",
@@ -279,7 +283,7 @@ Lý do từ chối hay gặp: `no_source_trolley` (Coil Assy 4–7 trống), `no
 
 ```json
 {
-  "code": "CONFIG_ERROR",
+  "code": "1",
   "message": "camera_unknown:WH_1",
   "reqCode": "PDA01-20261215-0005",
   "reqTime": "2026-12-15 14:20:01",
@@ -329,7 +333,7 @@ Lý do từ chối hay gặp: `no_source_trolley` (WH trống), `no_empty_destin
 
 ```json
 {
-  "code": "CONFIG_ERROR",
+  "code": "1",
   "message": "no_empty_destination",
   "reqCode": "PDA01-20261215-0006",
   "reqTime": "2026-12-15 14:25:01",
@@ -382,18 +386,33 @@ Lý do từ chối hay gặp: `no_source_trolley` (WH trống), `no_empty_destin
 | HTTP | `code` | Ý nghĩa | PDA làm gì |
 | --- | --- | --- | --- |
 | 200 | `"0"` | Vision tiếp nhận lệnh | Hiện "Đã bật Auto ..." / "Đã dừng" |
-| 400 | `CONFIG_ERROR` | Bị từ chối, **không** có lệnh nào gửi sang RCS | Hiện `message` (bảng dưới) |
+| 400 | `"1"` | Bị từ chối, **không** có lệnh nào gửi sang RCS | Hiện lý do (bảng dưới) |
+| 502 | `"1"` | Proxy không gọi được Vision (`data.reason = "vision_unreachable"`) | Xem trạng thái trước khi bấm lại |
+| 404 | `"1"` | Sai URL hoặc sai method (`data.reason = "unsupported"`) | Lỗi phía PDA |
 | 403 | (trang HTML) | IP PDA chưa có trong `allowed_ips` | Báo kỹ thuật thêm IP |
-| 502 | `PROXY_ERROR` | Proxy không gọi được Vision (`vision_unreachable:...`) | Xem trạng thái trước khi bấm lại |
-| 404 | `404` | Sai URL hoặc sai method | Lỗi phía PDA |
 
-| `message` | Hiện cho người dùng |
+Cách đọc lý do:
+
+1. `code == "0"`: thành công. Mọi `code` khác `"0"` là lỗi, PDA không cần phân biệt thêm theo `code`.
+2. Lấy mã lý do ở `data.reason`. `message` hiện giống hệt `data.reason` (riêng 502 thì `message` có thêm chi tiết lỗi mạng).
+3. Mã có phần đuôi (vd `busy:task_running:FMR23...`): tách theo dấu `:`, lấy phần đầu (và phần thứ 2 với `busy`) để tra bảng dưới.
+4. Mã không có trong bảng: hiện nguyên mã, ví dụ "Vision từ chối lệnh (mã: ...)".
+
+```js
+if (j.code === '0') {
+  // thành công
+} else {
+  var ma = (j.data && j.data.reason) || j.message;   // vd "busy:task_running:FMR23..."
+  hien(bangTiengViet(ma));                            // tra bảng dưới
+}
+```
+
+| `data.reason` / `message` | Hiện cho người dùng |
 | --- | --- |
 | `no_source_trolley` | Điểm lấy không có xe |
 | `no_empty_destination` | Điểm trả đã đầy |
 | `busy:task_running:<taskCode>` | FMR đang chạy chuyến khác, chờ xong rồi bấm lại |
 | `busy:auto_running:<profileId>` | Đang chạy Auto khác, bấm Dừng trước |
-| `busy:manual_pending:<ô lấy>><ô trả>` | FMR vừa đổi tầng, đang chờ gửi chuyến Manual |
 | `vision_not_ready` | Camera chưa sẵn sàng, thử lại sau vài giây |
 | `camera_unknown:<ô>,<ô>` | Camera chưa thấy rõ các ô này (bị che), dọn ra rồi bấm lại |
 | `blocked_bind_guard:...` | Dữ liệu RCS lệch với camera, báo kỹ thuật |
@@ -401,8 +420,11 @@ Lý do từ chối hay gặp: `no_source_trolley` (WH trống), `no_empty_destin
 | `unknown_profile` | `profileId` sai chính tả (lỗi phía PDA) |
 | `invalid_mode` | `mode` khác `auto` / `manual` (lỗi phía PDA) |
 | `invalid_json_body` | Body không phải JSON (lỗi phía PDA) |
+| `vision_unreachable` | Không gọi được Vision, báo kỹ thuật |
+| `unsupported` | Sai URL hoặc sai method (lỗi phía PDA) |
 
-4 lỗi cuối do proxy trả về luôn, không tới Vision: body chỉ có `code`, `message`, `data` (không có `reqCode`, `reqTime`).
+Các lỗi `profileId_required`, `unknown_profile`, `invalid_mode`, `invalid_json_body`, `vision_unreachable`, `unsupported` do proxy trả về luôn,
+không tới Vision: body chỉ có `code`, `message`, `data` (không có `reqCode`, `reqTime`).
 
 ---
 
@@ -484,7 +506,7 @@ Dự phòng khi không dùng được WebSocket: `GET http://192.168.10.44:8090/
 | `autoRun.waitEndsAt` | Auto đang chờ xe / chờ chỗ trống, tới giờ này mà không có việc thì tự kết thúc | Rỗng = không đang chờ |
 | `activeTask` | Chuyến FMR đang chạy | `null` = FMR rảnh. `kind = floor_switch` là lệnh đổi tầng (`from`/`to` = `1F`/`2F`) |
 | `activeTask.rcsStatus` | Trạng thái lệnh trên RCS | `1` tạo, `2` đang chạy, `9` xong, `5` bị hủy |
-| `pendingManual` | Chuyến Manual đang chờ sau lệnh đổi tầng | `null` = không có |
+| `pendingManual` | Luôn `null` (PDA không còn Manual) | Bỏ qua |
 | `robotFloor` | Tầng FMR đứng lần cuối Vision biết | `1F` / `2F`, có thể rỗng khi chưa biết |
 | `lastAuto.finishReason` | Vì sao lần Auto trước kết thúc | Xem bảng lý do kết thúc bên dưới |
 | `lastTask` | Chuyến vừa xong / vừa lỗi gần nhất | `rcsStatus = 5`: chuyến đó bị hủy |
@@ -496,14 +518,14 @@ Dự phòng khi không dùng được WebSocket: `GET http://192.168.10.44:8090/
 
 1. **Đang chạy Auto = `mode == "auto"` VÀ `autoRun != null`.** Khi lệnh bị hủy trên RCS, Auto dừng nhưng `mode` vẫn là `auto`, `autoRun = null`,
    `status = stopped_task_canceled:...`. Lúc đó PDA hiện "Auto đã dừng", người dùng bấm Dừng (hoặc bấm lại nút Auto) để chạy tiếp.
-   Auto hết việc bình thường (chờ quá 10 phút) thì Vision tự chuyển `mode` về `manual`.
+   Auto hết việc bình thường (chờ quá 5 phút) thì Vision tự chuyển `mode` về `manual`.
 2. **`occupied` / `empty` / `unknown` là chuỗi, phải tách theo dấu phẩy** (`"3T_1, 3T_2".split(", ")`).
    Tên ô là tên hiển thị: `3T_1..9`, `Coil_1..5`, `CO_1..7` (Coil Assy), `WH_1..4`. Đây **không** phải mã bind trên RCS
    (`3T_A1`, `COIL_1`, `CoilAssy_1`, `WH_1`), PDA không cần biết mã RCS.
 3. **`unknown` khác rỗng là camera chưa chắc** (xe bị che, người đứng trước camera). Tô màu xám, không tô là ô trống.
    Bấm Auto khi ô lấy / ô trả đang `unknown` sẽ bị từ chối `camera_unknown:...`.
    Camera cần vài giây mới đổi trạng thái: công nhân vừa đặt xe thì chờ vài giây rồi mới bấm Auto.
-4. **`code` khác `"0"` thì không được vẽ trạng thái.** Khi Vision không trả lời, bản tin có `code = "PROXY_ERROR"` và `data = {}`:
+4. **`code` khác `"0"` thì không được vẽ trạng thái.** Khi Vision không trả lời, bản tin có `code = "1"` và `data.reason = "vision_unreachable"` (không có `mode`, ô hàng...):
    PDA phải hiện "Mất kết nối" và giữ nguyên màn hình cũ (ghi rõ là dữ liệu cũ), không được hiểu là FMR rảnh hay ô trống.
 5. **Mỗi bản tin là trạng thái đầy đủ, không phải phần thay đổi.** PDA thay toàn bộ màn hình bằng bản tin mới nhất.
    Mất WebSocket thì nối lại sau 10 giây; bản tin đầu tiên sau khi nối lại là trạng thái hiện tại, không cần lấy bù.
@@ -512,14 +534,91 @@ Dự phòng khi không dùng được WebSocket: `GET http://192.168.10.44:8090/
 
 | `finishReason` | Ý nghĩa |
 | --- | --- |
-| `wait_timeout:source_empty` | Điểm lấy hết xe, chờ 10 phút không có xe mới |
-| `wait_timeout:destination_full` | Điểm trả đầy, chờ 10 phút không có chỗ trống |
-| `wait_timeout:camera_unknown` | Camera không rõ ô lấy / ô trả suốt 10 phút |
+| `wait_timeout:source_empty` | Điểm lấy hết xe, chờ 5 phút không có xe mới |
+| `wait_timeout:destination_full` | Điểm trả đầy, chờ 5 phút không có chỗ trống |
+| `wait_timeout:camera_unknown` | Camera không rõ ô lấy / ô trả suốt 5 phút |
 | `sources_done` / `source_empty` / `destination_full` | Hết việc, luồng được cấu hình không chờ |
 
 ---
 
-## 10. Lưu ý khi bấm nút
+## 10. Trạng thái xe FMR: rảnh hay đang chạy Auto, lệnh nào
+
+API ngắn để PDA biết xe FMR đang **rảnh** hay **đang chạy lệnh Auto**, và đang chạy **lệnh nào** (ô lấy → ô trả, mã lệnh RCS).
+
+- **Method:** `GET`
+- **URL:** `http://192.168.10.44:8090/api/robotStatus`
+- **Header / Body:** không có
+- **Allowlist:** giống các lệnh khác (`allowed_ips`).
+- Hỏi **không nhanh hơn 3 giây/lần**. Nếu PDA đã nghe WebSocket (mục 9) thì đã có đủ thông tin này trong `activeTask` và `autoRun`,
+  không cần gọi thêm.
+
+**Response (HTTP 200)**, ví dụ đang chạy Auto 3T → Coil, chuyến 3T 2 → Coil 3:
+
+```json
+{
+  "code": "0",
+  "message": "successful",
+  "reqCode": "",
+  "reqTime": "2026-12-25 14:02:41",
+  "data": {
+    "state": "auto_running",
+    "busy": true,
+    "mode": "auto",
+    "profileId": "3T_COIL",
+    "tasksSent": 2,
+    "task": {"taskCode": "FMR23TA2COIL320261225140212", "kind": "auto", "from": "3T_2", "to": "Coil_3",
+             "taskTyp": "FMR2", "rcsStatus": "2"},
+    "robotFloor": "1F"
+  }
+}
+```
+
+**Response khi xe rảnh, Auto tắt:**
+
+```json
+{
+  "code": "0",
+  "message": "successful",
+  "reqCode": "",
+  "reqTime": "2026-12-25 14:10:05",
+  "data": {"state": "idle", "busy": false, "mode": "manual", "profileId": "", "tasksSent": 0, "task": null, "robotFloor": "1F"}
+}
+```
+
+### `data.state`: 4 giá trị
+
+| `state` | `busy` | Ý nghĩa | PDA hiện |
+| --- | --- | --- | --- |
+| `idle` | `false` | Auto tắt, xe rảnh | "FMR rảnh" |
+| `auto_running` | `true` | Auto đang bật, xe đang chạy 1 chuyến | "Đang chạy Auto `<profileId>`: `<from>` → `<to>`" |
+| `auto_waiting` | `false` | Auto đang bật nhưng chưa có chuyến: đang chờ xe ở điểm lấy / chờ chỗ trống ở điểm trả (tối đa 5 phút) | "Auto `<profileId>` đang chờ" |
+| `finishing` | `true` | Đã bấm Dừng (hoặc Auto đã kết thúc), xe đang làm nốt chuyến cuối | "Đang làm nốt `<from>` → `<to>`" |
+
+### Các trường trong `data`
+
+| Trường | Kiểu | Ý nghĩa |
+| --- | --- | --- |
+| `state` | `string` | Xem bảng trên |
+| `busy` | `bool` | `true` = xe đang chạy 1 lệnh (`task` khác `null`) |
+| `mode` | `string` | `auto` / `manual` (`manual` = Auto tắt) |
+| `profileId` | `string` | Luồng Auto đang chạy (`3T_COIL`, `COIL_3T`, `COIL_WH_3`, `COIL_WH_4`, `WH_COIL_3`, `WH_COIL_4`). Rỗng khi không có Auto nào chạy |
+| `tasksSent` | `int` | Số chuyến lần Auto này đã gửi sang RCS |
+| `task` | `object` / `null` | Lệnh xe đang chạy. `null` = không chạy lệnh nào |
+| `task.taskCode` | `string` | Mã lệnh trên RCS |
+| `task.kind` | `string` | `auto` = chuyến chở xe; `floor_switch` = lệnh đổi tầng (khi đó `from` / `to` là `1F` / `2F`) |
+| `task.from` / `task.to` | `string` | Ô lấy / ô trả, tên hiển thị (`3T_1..9`, `Coil_1..5`, `CO_1..7`, `WH_1..4`) |
+| `task.taskTyp` | `string` | Mẫu lệnh RCS, chỉ để ghi log |
+| `task.rcsStatus` | `string` | `created` vừa tạo (chưa hỏi RCS), `1` đã tạo, `2` đang chạy, `9` xong, `5` bị hủy |
+| `robotFloor` | `string` | Tầng xe đứng lần cuối Vision biết: `1F` / `2F`, có thể rỗng khi chưa biết |
+
+Lưu ý:
+
+- `code` khác `"0"` (ví dụ `"1"` với `data.reason = "vision_unreachable"`) thì **không** được hiểu là xe rảnh: hiện "Mất kết nối".
+- `state` chỉ nói về xe FMR. Muốn biết ô nào có xe / trống thì xem WebSocket hoặc `GET /api/status` (mục 9).
+
+---
+
+## 11. Lưu ý khi bấm nút
 
 - Mỗi lần bấm phải có `reqCode` mới. Response trả lại đúng `reqCode` đó để PDA biết response thuộc lần bấm nào.
 - HTTP 200 chỉ có nghĩa Vision tiếp nhận lệnh. FMR có chạy thật hay không thì xem `activeTask` trên WebSocket.
@@ -532,12 +631,14 @@ Dự phòng khi không dùng được WebSocket: `GET http://192.168.10.44:8090/
   vì lệnh có thể đã tới Vision.
 - Không bấm liên tiếp 2 lần: chờ response lần trước rồi mới cho bấm tiếp.
 
-## 11. Gọi thẳng Vision (không qua proxy)
+## 12. Gọi thẳng Vision (không qua proxy)
 
 Nếu PDA không gọi qua proxy 8090:
 
-- **Nút:** `POST http://192.168.10.44:8023/service/rest/visionAutoDispatch/fmr/setMode`, body và response như trên.
-- **Trạng thái:** chỉ có `GET http://192.168.10.44:8023/service/rest/visionAutoDispatch/fmr/status`. WebSocket chỉ có ở proxy 8090.
+- **Nút:** `POST http://192.168.10.44:8023/service/rest/visionAutoDispatch/fmr/setMode`, body và response như trên,
+  **trừ `code` khi bị từ chối:** Vision trả `"CONFIG_ERROR"` (chỉ proxy 8090 mới đổi thành `"1"`). PDA kiểm tra `code != "0"` thì cả 2 cách đều đúng.
+- **Trạng thái:** `GET http://192.168.10.44:8023/service/rest/visionAutoDispatch/fmr/status` và
+  `GET http://192.168.10.44:8023/service/rest/visionAutoDispatch/fmr/robotStatus`. WebSocket chỉ có ở proxy 8090.
 - IP PDA phải có trong `allowlist` của `configs/auto_dispatch.json`. Vision chỉ đọc file này lúc khởi động, sửa xong phải restart Vision.
 - Vision ghi mỗi lần gọi `GET status` vào log `control_api.jsonl` (khoảng 1 KB/lần). Nhiều PDA cùng tự hỏi 3 giây/lần sẽ làm log đầy nhanh;
   đi qua proxy + WebSocket thì chỉ có 1 luồng hỏi chung cho tất cả PDA.
